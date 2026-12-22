@@ -1,9 +1,7 @@
 """Analysis functions for Pokémon meta-game data."""
 
 import pandas as pd
-from google import genai
 
-from src import config
 from src.logger_utils import add_context, get_logger
 
 
@@ -70,52 +68,4 @@ def run_power_analysis(df, title="FINAL POWER RANKINGS"):
         power_analysis_iterations=20,
     )
 
-    # Return the table string for external use (like the AI prompt)
     return table_string
-
-
-def gemini_analysis(final_rankings_table):
-    """Analyzes Pokémon meta-game rankings using Gemini AI.
-
-    Sends the power rankings table to the Gemini API for analysis and logs
-    insights about the current meta-game state, including top decks, sleepers,
-    and overall meta health.
-
-    Args:
-        final_rankings_table: A string containing the formatted power rankings
-            table to be analyzed.
-    """
-    logger = get_logger()
-    try:
-        # Configure the Gemini client with the API key from environment variables
-        # The client gets the API key from the environment variable `GEMINI_API_KEY`.
-        client = genai.Client(api_key=config.GEMINI_API_KEY)
-
-        prompt = f"""
-        You are a professional Pokémon Trading Card Game meta-game analyst.
-        Based on the following power rankings data, provide a brief but insightful analysis for a competitive player.
-
-        Your analysis should:
-        1.  **Identify the Top Tier:** Name the top 3-5 decks and briefly explain why they are likely dominant based on the data.
-        2.  **Mention Sleepers/Contenders:** Point out 1-2 decks outside the top tier that have potential or are showing surprising strength.
-        3.  **Meta Overview:** Give a one-sentence summary of the meta's health (e.g., "The meta appears diverse with multiple viable archetypes," or "The meta is heavily centralized around Charizard-Pidgeot.").
-        4.  **Formatting:** Use markdown for clarity (e.g., bolding deck names, using bullet points).
-
-        **Power Rankings Data:**
-        ---
-        {final_rankings_table}
-        ---
-
-        Provide your analysis now.
-        """  # noqa: E501
-
-        logger.info("\n\n{'='*20} 🤖 GEMINI META ANALYSIS 🤖 {'='*20}")
-
-        response = client.models.generate_content(
-            model="gemini-2.5-pro",
-            contents=prompt,
-        )
-
-        logger.info(response.text)
-    except Exception as e:
-        logger.error(f"\n\nAn error occurred during Gemini analysis: {e}")

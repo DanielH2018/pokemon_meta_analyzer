@@ -67,7 +67,6 @@ def main():
 
             if final_table:
                 add_context(final_analysis_generated=True)
-                # gemini_analysis(final_table)
 
         # Final Telemetry
         add_context(
