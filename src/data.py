@@ -15,7 +15,10 @@ from src.logger_utils import add_context, get_logger
 def generate_weekly_slices(
     start_dt, end_dt
 ) -> Generator[tuple[str, str, bool], None, None]:
-    """Yields (start_str, end_str, is_current_slice) for each week."""
+    """Yields (start_str, end_str, is_current_slice) for each week.
+
+    A slice stays current until its last day has ended.
+    """
     current = start_dt
     while current <= end_dt:
         slice_end = current + timedelta(days=6)  # 6 days gap = 7 days inclusive
@@ -23,8 +26,8 @@ def generate_weekly_slices(
         start_str = current.strftime("%Y-%m-%d")
         end_str = slice_end.strftime("%Y-%m-%d")
 
-        # Logic: Is "now" inside this slice?
-        is_ongoing = current <= end_dt <= slice_end
+        # The last day counts as part of the week, whatever the time of the run
+        is_ongoing = end_dt < current + timedelta(days=7)
 
         yield start_str, end_str, is_ongoing
 
@@ -225,7 +228,8 @@ def get_time_slice_data(
 ) -> pd.DataFrame:
     """Orchestrates fetching data for a time slice.
 
-    If it's the current time slice, it re-fetches data. Otherwise, it uses the cache.
+    The current time slice is always fetched and never saved. A finished one
+    is loaded from the cache, or fetched and saved if it is not cached.
 
     Args:
         time_slice_start: Start date of the time slice in YYYY-MM-DD format.
@@ -241,13 +245,7 @@ def get_time_slice_data(
     filename = f"data_{time_slice_start}_to_{time_slice_end}.csv"
     filepath = os.path.join(folder, filename)
 
-    if is_current_time_slice and os.path.exists(filepath):
-        logger.info(
-            f"Current time slice detected. Removing stale file to re-fetch: {filename}"
-        )
-        os.remove(filepath)
-
-    if os.path.exists(filepath):
+    if not is_current_time_slice and os.path.exists(filepath):
         logger.info(
             f"Found local file for past time slice: {filename}. Loading from disk."
         )
@@ -257,8 +255,9 @@ def get_time_slice_data(
     else:
         raw_df = fetch_matchup_data(deck_list, time_slice_start, time_slice_end)
         if raw_df is not None and not raw_df.empty:
-            raw_df.to_csv(filepath, index=False)
-            logger.info(f"Saved data to {filepath}")
+            if not is_current_time_slice:
+                raw_df.to_csv(filepath, index=False)
+                logger.info(f"Saved data to {filepath}")
             add_context(
                 **{
                     f"time_slice_data_{time_slice_start}_rows_fetched": len(
